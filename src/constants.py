@@ -26,6 +26,8 @@ LUSTRE_PACKAGES = [
 MGT_MDT_STORAGE = "mgt-mdt"
 OST_STORAGE = "ost"
 
+LUSTRE_MODULE_VERSION_PATH = "/sys/module/lustre/version"
+
 MKFS_LUSTRE_EXECUTABLE = "/usr/sbin/mkfs.lustre"
 MOUNT_EXECUTABLE = "/usr/bin/mount"
 TRUNCATE_EXECUTABLE = "/usr/bin/truncate"

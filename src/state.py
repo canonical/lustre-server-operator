@@ -5,6 +5,7 @@
 """Check the state of the Lustre charmed operator."""
 
 import logging
+import subprocess
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,8 +13,10 @@ from typing import TYPE_CHECKING
 import ops
 from constants import (
     LUSTRE_MGS_MDT_MOUNTPOINT,
+    LUSTRE_MODULE_VERSION_PATH,
     LUSTRE_OST_DATASET_PREFIX,
     LUSTRE_OST_PARENT_DIRECTORY,
+    MKFS_LUSTRE_EXECUTABLE,
 )
 from errors import LustrePeerError, LustreStateError
 
@@ -31,12 +34,17 @@ class CharmStatuses(StrEnum):
     FAILED_PEER_DATA = "Failed to get peer relation app data"
     MGS_MDS_READY = "MGS+MDS ready"
     OSS_READY = "OSS ready"
+    UNKNOWN_MODULE_VERSION = "Failed to determine Lustre kernel module version"
+    UNKNOWN_UTILS_VERSION = "Failed to determine Lustre utilities version"
 
     _MODULES_MISSING_TEMPLATE = "Kernel module(s) not loaded: {modules}"
     _MODULES_PATH_FAILURE_TEMPLATE = "Failed to access path: {modules_path}"
     _MOUNTPOINT_MISSING_TEMPLATE = "{mountpoint} does not exist"
     _MOUNTPOINT_NOT_MOUNTED_TEMPLATE = "{mountpoint} is not mounted"
     _OSTS_MISSING_TEMPLATE = "No OST mountpoints found in {mount_directory}"
+    _VERSION_MISMATCH_TEMPLATE = (
+        "Lustre version mismatch: kernel module {module_version}, utilities {utils_version}"
+    )
 
     @classmethod
     def modules_missing(cls, modules: list[str]) -> str:
@@ -62,6 +70,13 @@ class CharmStatuses(StrEnum):
     def osts_missing(cls, mount_directory: str) -> str:
         """Format the OSTs missing message."""
         return cls._OSTS_MISSING_TEMPLATE.format(mount_directory=mount_directory)
+
+    @classmethod
+    def version_mismatch(cls, module_version: str, utils_version: str) -> str:
+        """Format the kernel module and utilities version mismatch message."""
+        return cls._VERSION_MISMATCH_TEMPLATE.format(
+            module_version=module_version, utils_version=utils_version
+        )
 
 
 def check_lustre(charm: "LustreCharm") -> ops.StatusBase:
@@ -116,6 +131,7 @@ def _common_check(peer_app_data: "LustrePeerAppData") -> None:
     """
     _peer_relation_app_data_check(peer_app_data)
     _kernel_modules_check()
+    _lustre_version_check()
 
 
 def _peer_relation_app_data_check(data: "LustrePeerAppData") -> None:
@@ -159,6 +175,41 @@ def _kernel_modules_check(modules_path: str = "/proc/modules") -> None:
     if missing:
         # `sorted()` ensures consistent ordering of module names in the status message.
         status = ops.BlockedStatus(CharmStatuses.modules_missing(sorted(missing)))
+        raise LustreStateError(status)
+
+
+def _lustre_version_check(module_version_path: str = LUSTRE_MODULE_VERSION_PATH) -> None:
+    """Check the loaded Lustre kernel module matches the installed userspace utilities.
+
+    Mixing kernel modules and utilities from different Lustre releases (for example, when
+    they are installed from different package sources) causes subtle runtime failures.
+
+    Args:
+        module_version_path: Path to the version of the loaded Lustre kernel module.
+
+    Raises:
+        LustreStateError: If either version cannot be determined, or the versions differ.
+    """
+    try:
+        module_version = Path(module_version_path).read_text().strip()
+    except OSError as e:
+        _logger.exception("failed to read Lustre kernel module version: %s", e)
+        raise LustreStateError(ops.BlockedStatus(CharmStatuses.UNKNOWN_MODULE_VERSION))
+
+    try:
+        result = subprocess.run(
+            [MKFS_LUSTRE_EXECUTABLE, "--version"], capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError) as e:
+        _logger.exception("failed to get Lustre utilities version: %s", e)
+        raise LustreStateError(ops.BlockedStatus(CharmStatuses.UNKNOWN_UTILS_VERSION))
+
+    # Example output: "mkfs.lustre 2.17.58".
+    output = result.stdout.split()
+    utils_version = output[-1] if output else ""
+
+    if module_version != utils_version:
+        status = ops.BlockedStatus(CharmStatuses.version_mismatch(module_version, utils_version))
         raise LustreStateError(status)
 
 

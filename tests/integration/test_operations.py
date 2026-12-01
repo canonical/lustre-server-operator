@@ -165,6 +165,40 @@ def reboot_unit(context: Context, unit: str) -> None:
     )
 
 
+@then(parsers.parse("the loaded Lustre module version on unit '{unit}' matches the utilities"))
+def assert_lustre_module_version_matches_utils(context: Context, unit: str) -> None:
+    """Assert the loaded Lustre kernel module comes from the same release as the utilities.
+
+    Args:
+        context: Shared test context owning model lifecycle.
+        unit: Name of the unit to inspect (e.g. "lustre-server/0").
+    """
+    juju = context.get_juju()
+    module = juju.exec("cat /sys/module/lustre/version", unit=unit).stdout.strip()
+    # Example output: "mkfs.lustre 2.17.58".
+    utils = juju.exec("/usr/sbin/mkfs.lustre --version", unit=unit).stdout.split()[-1]
+    assert module == utils, (
+        f"{unit}: loaded kernel module version {module!r} does not match "
+        f"utilities version {utils!r}"
+    )
+
+
+@then(parsers.parse("the loaded Lustre module versions on units '{units}' match"))
+def assert_lustre_module_versions_match(context: Context, units: str) -> None:
+    """Assert the loaded Lustre kernel module version is the same on all given units.
+
+    Args:
+        context: Shared test context owning model lifecycle.
+        units: Comma-separated names of the units to compare (e.g. "lustre-server/0,lustre-server/1").
+    """
+    juju = context.get_juju()
+    versions = {
+        unit: juju.exec("cat /sys/module/lustre/version", unit=unit).stdout.strip()
+        for unit in units.split(",")
+    }
+    assert len(set(versions.values())) == 1, f"Lustre versions differ across units: {versions}"
+
+
 @then(flexible("the ssh output contains '{text}' [and '{other}']"))
 def assert_ssh_output_contains(context: Context, text: str, other: str | None) -> None:
     """Assert the next `juju ssh` output contains the text(s) (LIFO order).

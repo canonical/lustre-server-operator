@@ -25,6 +25,13 @@ Feature: Lustre server operations
     And the ssh output contains 'MGS'
 
   @functional @edge
+  Scenario: Lustre kernel modules and userspace utilities come from the same release
+    Given 'lustre-server' is deployed
+    Then the loaded Lustre module version on unit 'lustre-server/0' matches the utilities
+    And the loaded Lustre module version on unit 'lustre-server/1' matches the utilities
+    And the loaded Lustre module versions on units 'lustre-server/0,lustre-server/1' match
+
+  @functional @edge
   Scenario: LNet tcp network is configured correctly on the lustre-server units
     Given 'lustre-server' is deployed
     When I ssh into unit 'lustre-server/0' and I execute 'sudo lnetctl net show --net tcp'

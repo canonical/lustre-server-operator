@@ -38,19 +38,3 @@ class LNetRemoveInterfaceError(LNetError):
 
 class LNetQueryError(LNetError):
     """Raised when an LNet query operation fails."""
-
-
-class RepositoryError(LNetError):
-    """Raised when a Lustre package repository operation fails."""
-
-
-class RepositoryCodenameError(RepositoryError):
-    """Raised when a Lustre package repository codename determination fails."""
-
-
-class RepositoryGPGKeyError(RepositoryError):
-    """Raised when a Lustre package repository GPG key operation fails."""
-
-
-class RepositorySyncError(RepositoryError):
-    """Raised when a Lustre package repository synchronization operation fails."""

@@ -6,6 +6,7 @@
 
 import logging
 from enum import StrEnum
+from subprocess import CalledProcessError
 
 import lustre_fs
 import ops
@@ -28,8 +29,8 @@ from errors import (
     LustrePeerDuplicateMgsError,
     LustrePeerError,
 )
-from lustre_ops import lnet, ppa
-from lustre_ops.errors import LNetError, RepositoryError
+from lustre_ops import lnet
+from lustre_ops.errors import LNetError
 from lustre_peer import LustrePeerAppData, LustrePeerObserver
 from state import check_lustre
 
@@ -40,8 +41,8 @@ refresh_check_lustre = refresh(hook=check_lustre)
 class _CharmStatus(StrEnum):
     """Charm status messages."""
 
-    REPO_SETUP = "Setting up package repository"
-    FAILED_REPO_SETUP = "Failed to set up Lustre package repository"
+    UPDATING_PACKAGE_INDEX = "Updating package index"
+    FAILED_PACKAGE_INDEX_UPDATE = "Failed to update package index"
     WAITING_FOR_PACKAGES = "Waiting for Lustre packages to be installed"
     PACKAGE_INSTALL = "Installing Lustre packages"
     LNET_INIT = "Initializing LNet"
@@ -95,13 +96,12 @@ class LustreCharm(ops.CharmBase):
 
     def _on_install(self, _: ops.InstallEvent):
         """Install Lustre packages."""
-        # Lustre packages are not in the Ubuntu archive. Add an external repository.
-        self.unit.status = ops.MaintenanceStatus(_CharmStatus.REPO_SETUP)
+        self.unit.status = ops.MaintenanceStatus(_CharmStatus.UPDATING_PACKAGE_INDEX)
         try:
-            ppa.setup_lustre_repository()
-        except RepositoryError as e:
-            logger.exception("failed to set up Lustre package repository: %s", e)
-            self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_REPO_SETUP)
+            apt.update()
+        except CalledProcessError as e:
+            logger.exception("failed to update package index: %s", e)
+            self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_PACKAGE_INDEX_UPDATE)
             return
 
         self.unit.status = ops.MaintenanceStatus(_CharmStatus.PACKAGE_INSTALL)

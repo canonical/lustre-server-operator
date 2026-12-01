@@ -42,8 +42,8 @@ def disable_secureboot(context: Context, model: str) -> None:
         model: Name of the model whose LXD profile will be patched.
     """
     # TODO: Lustre DKMS modules are unsigned and cannot be loaded while secure boot
-    # is enabled, so patch the profile before any machines are deployed. Switch over to Lustre
-    # packages in Universe once they are available.
+    # is enabled, so patch the profile before any machines are deployed. Switch over to the
+    # signed `linux-modules-lustre-*` packages once they are published for Resolute.
     juju = context.get_juju(model)
     model_name = juju.model.split(":")[-1]
     lxd_profile = f"juju-{model_name}"

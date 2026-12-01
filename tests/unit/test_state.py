@@ -3,6 +3,7 @@
 
 """Lustre health-check unit tests."""
 
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -58,6 +59,68 @@ class TestKernelModulesStatus:
         )
 
 
+class TestLustreVersionStatus:
+    """Lustre kernel module and userspace utilities version consistency tests."""
+
+    @pytest.fixture(scope="function")
+    def module_version_tmp(self, tmp_path: Path) -> Path:
+        """Temporary /sys/module/lustre/version file."""
+        path = tmp_path / "version"
+        path.write_text("2.17.58\n")
+        return path
+
+    @pytest.fixture(scope="function")
+    def mock_mkfs_lustre(self, mocker: MockerFixture) -> MagicMock:
+        """Mock `mkfs.lustre --version`."""
+        return mocker.patch(
+            "state.subprocess.run",
+            return_value=subprocess.CompletedProcess(
+                args=[], returncode=0, stdout="mkfs.lustre 2.17.58\n"
+            ),
+        )
+
+    def test_versions_match(self, module_version_tmp: Path, mock_mkfs_lustre: MagicMock) -> None:
+        """Kernel module and utilities report the same version."""
+        assert state._lustre_version_check(module_version_path=str(module_version_tmp)) is None
+
+    def test_versions_mismatch(
+        self, module_version_tmp: Path, mock_mkfs_lustre: MagicMock
+    ) -> None:
+        """Kernel module and utilities from different releases are reported as a mismatch."""
+        module_version_tmp.write_text("2.17.54\n")
+
+        with pytest.raises(LustreStateError) as e:
+            state._lustre_version_check(module_version_path=str(module_version_tmp))
+        assert e.value.status == ops.BlockedStatus(
+            CharmStatuses.version_mismatch("2.17.54", "2.17.58")
+        )
+
+    def test_module_version_file_missing(
+        self, tmp_path: Path, mock_mkfs_lustre: MagicMock
+    ) -> None:
+        """Kernel module version file cannot be read."""
+        with pytest.raises(LustreStateError) as e:
+            state._lustre_version_check(module_version_path=str(tmp_path / "missing"))
+        assert e.value.status == ops.BlockedStatus(CharmStatuses.UNKNOWN_MODULE_VERSION)
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            subprocess.CalledProcessError(1, "mkfs.lustre"),
+            FileNotFoundError("mkfs.lustre"),
+        ],
+    )
+    def test_utils_version_fails(
+        self, module_version_tmp: Path, mock_mkfs_lustre: MagicMock, error: Exception
+    ) -> None:
+        """`mkfs.lustre --version` cannot be run or fails."""
+        mock_mkfs_lustre.side_effect = error
+
+        with pytest.raises(LustreStateError) as e:
+            state._lustre_version_check(module_version_path=str(module_version_tmp))
+        assert e.value.status == ops.BlockedStatus(CharmStatuses.UNKNOWN_UTILS_VERSION)
+
+
 class TestMountpointStatus:
     """Mountpoint status tests."""
 
@@ -95,6 +158,7 @@ class TestCommonStatus:
     def test_all_pass(self, mocker: MockerFixture) -> None:
         """All common checks pass, no status change."""
         mocker.patch("state._kernel_modules_check")
+        mocker.patch("state._lustre_version_check")
         data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
         assert state._common_check(data) is None
 
@@ -110,6 +174,17 @@ class TestCommonStatus:
         """One of the required modules is missing."""
         expected_status = ops.BlockedStatus("test modules missing status")
         mocker.patch("state._kernel_modules_check", side_effect=LustreStateError(expected_status))
+        data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
+
+        with pytest.raises(LustreStateError) as e:
+            state._common_check(data)
+        assert e.value.status == expected_status
+
+    def test_lustre_version_mismatch(self, mocker: MockerFixture) -> None:
+        """Kernel module and utilities version mismatch is propagated."""
+        expected_status = ops.BlockedStatus(CharmStatuses.version_mismatch("2.17.54", "2.17.58"))
+        mocker.patch("state._kernel_modules_check")
+        mocker.patch("state._lustre_version_check", side_effect=LustreStateError(expected_status))
         data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
 
         with pytest.raises(LustreStateError) as e:

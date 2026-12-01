@@ -119,7 +119,8 @@ def _ensure_zfs_import_service() -> None:
         LustreFilesystemError: If restarting the service fails.
     """
     try:
-        service_running("zfs-import-cache.service") or service_restart("zfs-import-cache.service")
+        if not service_running("zfs-import-cache.service"):
+            service_restart("zfs-import-cache.service")
     except SystemdError as e:
         raise LustreFilesystemError("failed to restart zfs-import-cache.service") from e
 

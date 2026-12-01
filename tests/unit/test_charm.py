@@ -4,6 +4,7 @@
 """Lustre charm unit tests."""
 
 import importlib
+from subprocess import CalledProcessError
 from unittest.mock import MagicMock
 
 import charm
@@ -18,7 +19,7 @@ from errors import (
     LustrePeerDuplicateMgsError,
     LustrePeerError,
 )
-from lustre_ops.errors import LNetError, RepositoryError
+from lustre_ops.errors import LNetError
 from lustre_peer import LustrePeerAppData
 from ops import testing
 from pytest_mock import MockerFixture
@@ -52,9 +53,9 @@ class TestCharmInstall:
         return mocker.patch("charm.apt", autospec=True)
 
     @pytest.fixture(scope="function")
-    def mock_repo_setup(self, mocker: MockerFixture) -> MagicMock:
-        """Mock lustre-ops PPA setup."""
-        return mocker.patch("charm.ppa.setup_lustre_repository", autospec=True)
+    def mock_apt_update(self, mocker: MockerFixture) -> MagicMock:
+        """Mock only the apt package index update."""
+        return mocker.patch("charm.apt.update", autospec=True)
 
     @pytest.fixture(scope="function")
     def mock_lnet_init(self, mocker: MockerFixture) -> MagicMock:
@@ -64,8 +65,6 @@ class TestCharmInstall:
     def test_success(
         self,
         ctx: testing.Context[charm.LustreCharm],
-        mocker: MockerFixture,
-        mock_repo_setup: MagicMock,
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
     ) -> None:
@@ -76,7 +75,6 @@ class TestCharmInstall:
     def test_lnet_networks_config_forwarded(
         self,
         ctx: testing.Context[charm.LustreCharm],
-        mock_repo_setup: MagicMock,
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
     ) -> None:
@@ -94,7 +92,6 @@ class TestCharmInstall:
     def test_empty_lnet_config_auto_detects(
         self,
         ctx: testing.Context[charm.LustreCharm],
-        mock_repo_setup: MagicMock,
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
     ) -> None:
@@ -103,22 +100,29 @@ class TestCharmInstall:
 
         mock_lnet_init.assert_called_once_with(networks={})
 
-    def test_repo_setup_fails(
+    def test_package_index_update_fails(
         self,
         ctx: testing.Context[charm.LustreCharm],
-        mock_repo_setup: MagicMock,
+        mocker: MockerFixture,
+        mock_apt_update: MagicMock,
+        mock_lnet_init: MagicMock,
     ) -> None:
-        """Repository setup failure blocks the unit."""
-        mock_repo_setup.side_effect = RepositoryError("failed to set up PPA")
+        """Package index update failure blocks the unit before installing packages."""
+        mock_apt_update.side_effect = CalledProcessError(100, "apt-get update")
+        mock_add_package = mocker.patch("charm.apt.add_package", autospec=True)
 
         out = ctx.run(ctx.on.install(), testing.State())
-        assert out.unit_status == testing.BlockedStatus(charm._CharmStatus.FAILED_REPO_SETUP)
+
+        assert out.unit_status == testing.BlockedStatus(
+            charm._CharmStatus.FAILED_PACKAGE_INDEX_UPDATE
+        )
+        mock_add_package.assert_not_called()
 
     def test_packages_error(
         self,
         ctx: testing.Context[charm.LustreCharm],
         mocker: MockerFixture,
-        mock_repo_setup: MagicMock,
+        mock_apt_update: MagicMock,
         mock_lnet_init: MagicMock,
     ) -> None:
         """Package installation fails."""
@@ -131,8 +135,6 @@ class TestCharmInstall:
     def test_lustre_init_error(
         self,
         ctx: testing.Context[charm.LustreCharm],
-        mocker: MockerFixture,
-        mock_repo_setup: MagicMock,
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
     ) -> None:

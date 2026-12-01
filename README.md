@@ -12,7 +12,7 @@ MDS (Metadata Server), and OSS (Object Storage Server). Storage targets are set 
 pools and datasets, and LNet is initialized to provide the network layer.
 
 This repository also contains [`lustre-ops`](./lustre-ops), a Python package of shared Lustre
-operations (LNet configuration, package repository setup) used by this charm and by
+operations (LNet configuration) used by this charm and by
 [`filesystem-client`](https://github.com/canonical/filesystem-charms/tree/main/charms/filesystem-client).
 
 The charm is a core component of [Charmed HPC](https://ubuntu.com/hpc/docs/latest).

@@ -102,7 +102,7 @@ jobs:
 
   integration-test:
     name: Integration tests (LXD)
-    runs-on: ubuntu-26.04
+    runs-on: self-hosted-linux-amd64-resolute-xlarge
     needs:
       - inclusive-naming-check
       - lint
@@ -114,12 +114,6 @@ jobs:
     # the workflow succeed without integration tests having run.
     if: ${{ !cancelled() && !failure() }}
     steps:
-      - name: Remove unnecessary files
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
       - name: Checkout
         uses: actions/checkout@v7
       - name: Install `just`

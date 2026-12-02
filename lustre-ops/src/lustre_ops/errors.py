@@ -38,3 +38,7 @@ class LNetRemoveInterfaceError(LNetError):
 
 class LNetQueryError(LNetError):
     """Raised when an LNet query operation fails."""
+
+
+class LNetServiceError(LNetError):
+    """Raised when the LNet systemd service cannot be started."""

@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import yaml
+from charmlibs.systemd import SystemdError
 from lustre_ops import lnet
 from lustre_ops.constants import LCTL_EXECUTABLE, LNETCTL_EXECUTABLE
 from lustre_ops.errors import (
@@ -20,6 +21,7 @@ from lustre_ops.errors import (
     LNetParseError,
     LNetQueryError,
     LNetRemoveInterfaceError,
+    LNetServiceError,
 )
 from pytest_mock import MockerFixture
 
@@ -57,6 +59,11 @@ def _net_show_output(networks: dict[str, list[str]] | None = None) -> str:
 
 class TestInit:
     """init() tests."""
+
+    @pytest.fixture(scope="function", autouse=True)
+    def mock_ensure_service(self, mocker: MockerFixture) -> MagicMock:
+        """Mock lustre_ops.lnet._ensure_lnet_service."""
+        return mocker.patch("lustre_ops.lnet._ensure_lnet_service", autospec=True)
 
     @pytest.fixture(scope="function")
     def mock_ensure(self, mocker: MockerFixture) -> MagicMock:
@@ -112,6 +119,50 @@ class TestInit:
 
         with pytest.raises(LNetAutodetectError):
             lnet.init(networks=None)
+
+    def test_service_failure_skips_network_setup(
+        self,
+        mock_ensure_service: MagicMock,
+        mock_ensure: MagicMock,
+        mock_persist: MagicMock,
+    ) -> None:
+        """init() does not configure networks if lnet.service cannot be started."""
+        mock_ensure_service.side_effect = LNetServiceError("failed")
+
+        with pytest.raises(LNetServiceError):
+            lnet.init(networks={"tcp": ["eth0"]})
+
+        mock_ensure.assert_not_called()
+
+
+class TestEnsureLNetService:
+    """_ensure_lnet_service() tests."""
+
+    def test_skips_when_running(self, mocker: MockerFixture) -> None:
+        """Does not start the service when it is already running."""
+        mocker.patch("lustre_ops.lnet.service_running", return_value=True)
+        mock_start = mocker.patch("lustre_ops.lnet.service_start")
+
+        lnet._ensure_lnet_service()
+
+        mock_start.assert_not_called()
+
+    def test_starts_when_not_running(self, mocker: MockerFixture) -> None:
+        """Starts the service when it is not running."""
+        mocker.patch("lustre_ops.lnet.service_running", return_value=False)
+        mock_start = mocker.patch("lustre_ops.lnet.service_start")
+
+        lnet._ensure_lnet_service()
+
+        mock_start.assert_called_once_with("lnet.service")
+
+    def test_start_failure(self, mocker: MockerFixture) -> None:
+        """SystemdError from service_start is wrapped in LNetServiceError."""
+        mocker.patch("lustre_ops.lnet.service_running", return_value=False)
+        mocker.patch("lustre_ops.lnet.service_start", side_effect=SystemdError("unit failed"))
+
+        with pytest.raises(LNetServiceError):
+            lnet._ensure_lnet_service()
 
 
 class TestEnsureNetworks:

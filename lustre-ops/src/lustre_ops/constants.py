@@ -6,6 +6,7 @@
 from pathlib import Path
 
 LUSTRE_LNET_CONF = Path("/etc/lnet.conf")
+LNET_SERVICE = "lnet.service"
 
 IP_EXECUTABLE = "/usr/sbin/ip"
 LCTL_EXECUTABLE = "/usr/sbin/lctl"

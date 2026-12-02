@@ -12,10 +12,12 @@ import re
 import subprocess
 
 import yaml
+from charmlibs.systemd import SystemdError, service_running, service_start
 from pydantic import BaseModel, Field, ValidationError
 
 from lustre_ops.constants import (
     LCTL_EXECUTABLE,
+    LNET_SERVICE,
     LNETCTL_EXECUTABLE,
     LUSTRE_LNET_CONF,
 )
@@ -27,6 +29,7 @@ from lustre_ops.errors import (
     LNetParseError,
     LNetQueryError,
     LNetRemoveInterfaceError,
+    LNetServiceError,
 )
 from lustre_ops.lnet_detection import detect_networks
 
@@ -76,6 +79,7 @@ def init(networks: dict[str, list[str]] = {}) -> None:
         if not networks:
             raise LNetAutodetectError("Auto-detection found no usable network interfaces")
 
+    _ensure_lnet_service()
     _ensure_networks(networks)
     _persist_lnet_config()
 
@@ -225,6 +229,20 @@ def _add_network(name: str, interfaces: list[str]) -> None:
         subprocess.run(cmd, check=True)
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         raise LNetAddNetworkError(f"Failed to add LNet network {name}") from e
+
+
+def _ensure_lnet_service() -> None:
+    """Ensure `lnet.service` is running so LNet is loaded and configured. Idempotent.
+
+    Raises:
+        LNetServiceError: If starting the service fails.
+    """
+    # Start rather than restart: restarting runs `lustre_rmmod`, unloading the Lustre modules.
+    try:
+        if not service_running(LNET_SERVICE):
+            service_start(LNET_SERVICE)
+    except SystemdError as e:
+        raise LNetServiceError(f"Failed to start {LNET_SERVICE}") from e
 
 
 def _ensure_networks(networks: dict[str, list[str]]) -> None:

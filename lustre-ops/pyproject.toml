@@ -5,7 +5,7 @@
 name = "lustre-ops"
 version = "0.1.0"
 requires-python = "==3.14.*"
-dependencies = ["pydantic", "pyyaml"]
+dependencies = ["charmlibs-systemd", "pydantic", "pyyaml"]
 
 [build-system]
 requires = ["hatchling"]

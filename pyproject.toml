@@ -32,7 +32,7 @@ dev = [
   # pytest-bdd 9.x, once pytest-jubilant-bdd supports pytest-bdd 9.
   "pytest ~= 9.0, < 9.2",
   "pytest-bdd ~= 8.0",
-  "pytest-jubilant-bdd ~= 0.20",
+  "pytest-jubilant-bdd ~= 0.21",
   "pytest-order ~= 1.5",
   "pytest-mock ~= 3.17",
 

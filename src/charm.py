@@ -8,6 +8,7 @@ import logging
 from enum import StrEnum
 from subprocess import CalledProcessError
 
+import exporter
 import lustre_fs
 import ops
 import tenacity
@@ -24,6 +25,7 @@ from constants import (
     OST_STORAGE,
 )
 from errors import (
+    LustreExporterError,
     LustreFilesystemDeviceCountError,
     LustreFilesystemError,
     LustrePeerDuplicateMgsError,
@@ -47,6 +49,8 @@ class _CharmStatus(StrEnum):
     PACKAGE_INSTALL = "Installing Lustre packages"
     LNET_INIT = "Initializing LNet"
     FAILED_LNET_INIT = "LNet initialization failed"
+    EXPORTER_INSTALL = "Installing lustrefs-exporter"
+    FAILED_EXPORTER_INSTALL = "Failed to install lustrefs-exporter"
     PREPARING_SERVICES = "Preparing to start Lustre services"
     STARTING_SERVICES = "Starting Lustre services"
     FAILED_PEER_DATA = "Failed to get peer relation app data"
@@ -119,6 +123,14 @@ class LustreCharm(ops.CharmBase):
         except LNetError as e:
             logger.exception("failed to initialize LNet: %s", e)
             self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_LNET_INIT)
+            return
+
+        self.unit.status = ops.MaintenanceStatus(_CharmStatus.EXPORTER_INSTALL)
+        try:
+            exporter.install(self.charm_dir)
+        except LustreExporterError as e:
+            logger.exception("failed to install lustrefs-exporter: %s", e)
+            self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_EXPORTER_INSTALL)
             return
 
         self.unit.status = ops.MaintenanceStatus(_CharmStatus.PREPARING_SERVICES)

@@ -14,6 +14,7 @@ import tenacity
 from charmlibs.apt import PackageError
 from constants import LUSTRE_FSNAME, LUSTRE_PACKAGES
 from errors import (
+    LustreExporterError,
     LustreFilesystemDeviceCountError,
     LustreFilesystemError,
     LustrePeerDuplicateMgsError,
@@ -62,15 +63,37 @@ class TestCharmInstall:
         """Mock lustre-ops LNet init."""
         return mocker.patch("charm.lnet.init", autospec=True)
 
+    @pytest.fixture(scope="function", autouse=True)
+    def mock_exporter_install(self, mocker: MockerFixture) -> MagicMock:
+        """Mock lustrefs-exporter install."""
+        return mocker.patch("charm.exporter.install", autospec=True)
+
     def test_success(
         self,
         ctx: testing.Context[charm.LustreCharm],
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
+        mock_exporter_install: MagicMock,
     ) -> None:
         """Successful install."""
         out = ctx.run(ctx.on.install(), testing.State())
         assert out.unit_status == testing.MaintenanceStatus(charm._CharmStatus.PREPARING_SERVICES)
+        mock_exporter_install.assert_called_once()
+
+    def test_exporter_install_error(
+        self,
+        ctx: testing.Context[charm.LustreCharm],
+        mock_apt: MagicMock,
+        mock_lnet_init: MagicMock,
+        mock_exporter_install: MagicMock,
+    ) -> None:
+        """lustrefs-exporter install fails after Lustre and LNet are set up."""
+        mock_exporter_install.side_effect = LustreExporterError("install failed")
+
+        out = ctx.run(ctx.on.install(), testing.State())
+
+        assert out.unit_status == testing.BlockedStatus(charm._CharmStatus.FAILED_EXPORTER_INSTALL)
+        mock_lnet_init.assert_called_once()
 
     def test_lnet_networks_config_forwarded(
         self,

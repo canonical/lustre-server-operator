@@ -15,12 +15,16 @@ import tenacity
 from charmed_hpc_libs.ops import StopCharm, refresh
 from charmlibs import apt
 from charms.filesystem_client.v0.filesystem_info import FilesystemProvides
+from charms.grafana_agent.v0.cos_agent import COSAgentProvider
 from config import LustreConfig
 from constants import (
+    COS_AGENT_RELATION,
     FILESYSTEM_PEER_RELATION,
     FILESYSTEM_RELATION,
     LUSTRE_FSNAME,
     LUSTRE_PACKAGES,
+    LUSTREFS_EXPORTER_METRICS_PATH,
+    LUSTREFS_EXPORTER_PORT,
     MGT_MDT_STORAGE,
     OST_STORAGE,
 )
@@ -92,6 +96,15 @@ class LustreCharm(ops.CharmBase):
         self.typed_config = self.load_config(LustreConfig, errors="blocked")
         self.filesystem = FilesystemProvides(self, FILESYSTEM_RELATION, FILESYSTEM_PEER_RELATION)
         self.peers = LustrePeerObserver(self)
+        self._opentelemetry_collector = COSAgentProvider(
+            self,
+            relation_name=COS_AGENT_RELATION,
+            metrics_endpoints=[
+                {"path": LUSTREFS_EXPORTER_METRICS_PATH, "port": LUSTREFS_EXPORTER_PORT}
+            ],
+            metrics_rules_dir="./src/cos/alert_rules/prometheus",
+            recurse_rules_dirs=True,
+        )
         framework.observe(self.on.install, self._on_install)
         framework.observe(self.on.start, self._on_start)
         framework.observe(self.on.update_status, self._on_update_status)

@@ -54,6 +54,9 @@ peers:
 provides:
   filesystem:
     interface: filesystem_info
+  cos-agent:
+    interface: cos_agent
+    limit: 1
 
 storage:
   mgt-mdt:

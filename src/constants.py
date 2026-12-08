@@ -6,6 +6,7 @@
 
 from pathlib import Path
 
+COS_AGENT_RELATION = "cos-agent"
 FILESYSTEM_RELATION = "filesystem"
 FILESYSTEM_PEER_RELATION = "filesystem-peer"
 

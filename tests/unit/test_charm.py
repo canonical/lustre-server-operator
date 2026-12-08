@@ -4,6 +4,7 @@
 """Lustre charm unit tests."""
 
 import importlib
+import json
 from subprocess import CalledProcessError
 from unittest.mock import MagicMock
 
@@ -12,7 +13,7 @@ import ops
 import pytest
 import tenacity
 from charmlibs.apt import PackageError
-from constants import LUSTRE_FSNAME, LUSTRE_PACKAGES
+from constants import COS_AGENT_RELATION, LUSTRE_FSNAME, LUSTRE_PACKAGES, LUSTREFS_EXPORTER_PORT
 from errors import (
     LustreExporterError,
     LustreFilesystemDeviceCountError,
@@ -166,6 +167,38 @@ class TestCharmInstall:
 
         out = ctx.run(ctx.on.install(), testing.State())
         assert out.unit_status == testing.BlockedStatus(charm._CharmStatus.FAILED_LNET_INIT)
+
+
+class TestCosAgent:
+    """cos-agent integration tests."""
+
+    def test_relation_data(self, ctx: testing.Context[charm.LustreCharm]) -> None:
+        """The exporter scrape job and alert rules are published to the collector."""
+        relation = testing.Relation(COS_AGENT_RELATION)
+
+        out = ctx.run(ctx.on.relation_joined(relation), testing.State(relations=[relation]))
+
+        data = json.loads(out.get_relation(relation.id).local_unit_data["config"])
+        targets = [
+            target
+            for job in data["metrics_scrape_jobs"]
+            for config in job["static_configs"]
+            for target in config["targets"]
+        ]
+        assert targets == [f"localhost:{LUSTREFS_EXPORTER_PORT}"]
+        assert data["metrics_scrape_jobs"][0]["metrics_path"] == "/metrics"
+
+        alerts = {
+            rule["alert"]
+            for group in data["metrics_alert_rules"]["groups"]
+            for rule in group["rules"]
+        }
+        assert {
+            "LustreServerUnhealthy",
+            "LustreTargetRecoveryStuck",
+            "LustreTargetNearlyFull",
+            "LustreTargetOutOfInodes",
+        } <= alerts
 
 
 class TestCharmStart:

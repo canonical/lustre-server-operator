@@ -1,0 +1,40 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+name: TiCS baseline
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  qserver:
+    if: github.repository == 'canonical/lustre-server-operator' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    environment: tics-production
+    permissions:
+      contents: read
+    concurrency:
+      group: tics-${{ github.repository }}
+      cancel-in-progress: false
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Prepare unit coverage
+        run: |
+          sudo snap install just --classic
+          sudo snap install astral-uv --classic
+          just unit
+          test -s cover/coverage.xml
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Analyze main
+        uses: tiobe/tics-github-action@a53037a6bb9f71b6a97cdeb0ac41632266804b9e
+        with:
+          mode: qserver
+          project: lustre-server-operator
+          branchname: main
+          branchdir: ${{ github.workspace }}
+          viewerUrl: https://canonical.tiobe.com/tiobeweb/TICS/api/cfg?name=default
+          installTics: true
+          ticsAuthToken: ${{ secrets.TICSAUTHTOKEN }}

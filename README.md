@@ -43,8 +43,9 @@ juju integrate filesystem-client:filesystem lustre-server:filesystem
 
 Each unit runs [lustrefs-exporter](https://github.com/whamcloud/lustrefs-exporter), which serves
 Lustre metrics on port 32221. Integrate with the
-[OpenTelemetry Collector](https://charmhub.io/opentelemetry-collector) to send the metrics and the
-charm's alert rules to [COS](https://charmhub.io/topics/canonical-observability-stack):
+[OpenTelemetry Collector](https://charmhub.io/opentelemetry-collector) to send the metrics, the
+charm's alert rules and its "Lustre Server Overview" Grafana dashboard to
+[COS](https://charmhub.io/topics/canonical-observability-stack):
 
 ```shell
 juju deploy opentelemetry-collector --channel 0.130/stable --base ubuntu@26.04

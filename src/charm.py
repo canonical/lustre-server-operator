@@ -103,6 +103,7 @@ class LustreCharm(ops.CharmBase):
                 {"path": LUSTREFS_EXPORTER_METRICS_PATH, "port": LUSTREFS_EXPORTER_PORT}
             ],
             metrics_rules_dir="./src/cos/alert_rules/prometheus",
+            dashboard_dirs=["./src/cos/grafana_dashboards"],
             recurse_rules_dirs=True,
         )
         framework.observe(self.on.install, self._on_install)

@@ -14,6 +14,7 @@ import pytest
 import tenacity
 from charmlibs.apt import PackageError
 from constants import COS_AGENT_RELATION, LUSTRE_FSNAME, LUSTRE_PACKAGES, LUSTREFS_EXPORTER_PORT
+from cosl import LZMABase64
 from errors import (
     LustreExporterError,
     LustreFilesystemDeviceCountError,
@@ -173,7 +174,7 @@ class TestCosAgent:
     """cos-agent integration tests."""
 
     def test_relation_data(self, ctx: testing.Context[charm.LustreCharm]) -> None:
-        """The exporter scrape job and alert rules are published to the collector."""
+        """The exporter scrape job, alert rules and dashboard are published to the collector."""
         relation = testing.Relation(COS_AGENT_RELATION)
 
         out = ctx.run(ctx.on.relation_joined(relation), testing.State(relations=[relation]))
@@ -199,6 +200,12 @@ class TestCosAgent:
             "LustreTargetNearlyFull",
             "LustreTargetOutOfInodes",
         } <= alerts
+
+        titles = [
+            json.loads(LZMABase64.decompress(dashboard))["title"]
+            for dashboard in data["dashboards"]
+        ]
+        assert titles == ["Lustre Server Overview"]
 
 
 class TestCharmStart:

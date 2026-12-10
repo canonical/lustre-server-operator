@@ -197,8 +197,10 @@ class TestCosAgent:
         assert {
             "LustreServerUnhealthy",
             "LustreTargetRecoveryStuck",
-            "LustreTargetNearlyFull",
-            "LustreTargetOutOfInodes",
+            "LustreOSTNearlyFull",
+            "LustreMDTNearlyFull",
+            "LustreOSTOutOfInodes",
+            "LustreMDTOutOfInodes",
         } <= alerts
 
         titles = [

@@ -54,7 +54,6 @@ class _CharmStatus(StrEnum):
     LNET_INIT = "Initializing LNet"
     FAILED_LNET_INIT = "LNet initialization failed"
     EXPORTER_INSTALL = "Installing lustrefs-exporter"
-    FAILED_EXPORTER_INSTALL = "Failed to install lustrefs-exporter"
     PREPARING_SERVICES = "Preparing to start Lustre services"
     STARTING_SERVICES = "Starting Lustre services"
     FAILED_PEER_DATA = "Failed to get peer relation app data"
@@ -141,17 +140,22 @@ class LustreCharm(ops.CharmBase):
 
         self.unit.status = ops.MaintenanceStatus(_CharmStatus.EXPORTER_INSTALL)
         try:
-            exporter.install(self.charm_dir)
+            exporter.ensure_installed(self.charm_dir)
         except LustreExporterError as e:
+            # Metrics are not essential so do not block unit on failure
             logger.exception("failed to install lustrefs-exporter: %s", e)
-            self.unit.status = ops.BlockedStatus(_CharmStatus.FAILED_EXPORTER_INSTALL)
-            return
 
         self.unit.status = ops.MaintenanceStatus(_CharmStatus.PREPARING_SERVICES)
 
     @refresh_check_lustre
     def _on_start(self, _: ops.HookEvent) -> None:
         """Set up Lustre services."""
+        # A transient failure in the install hook may break package install. Reconfirm here.
+        try:
+            exporter.ensure_installed(self.charm_dir)
+        except LustreExporterError as e:
+            logger.exception("failed to install lustrefs-exporter: %s", e)
+
         if not lustre_fs.is_lustre_installed():
             if isinstance(self.unit.status, ops.BlockedStatus):
                 # Preserve existing failure from a previous hook (such as install)

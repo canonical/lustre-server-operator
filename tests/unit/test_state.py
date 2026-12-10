@@ -121,23 +121,6 @@ class TestLustreVersionStatus:
         assert e.value.status == ops.BlockedStatus(CharmStatuses.UNKNOWN_UTILS_VERSION)
 
 
-class TestExporterStatus:
-    """lustrefs-exporter status tests."""
-
-    def test_running(self, mocker: MockerFixture) -> None:
-        """Exporter service is running."""
-        mocker.patch("state.exporter.is_running", return_value=True)
-        assert state._exporter_check() is None
-
-    def test_not_running(self, mocker: MockerFixture) -> None:
-        """Exporter service is not running."""
-        mocker.patch("state.exporter.is_running", return_value=False)
-
-        with pytest.raises(LustreStateError) as e:
-            state._exporter_check()
-        assert e.value.status == ops.BlockedStatus(CharmStatuses.EXPORTER_NOT_RUNNING)
-
-
 class TestMountpointStatus:
     """Mountpoint status tests."""
 
@@ -176,7 +159,6 @@ class TestCommonStatus:
         """All common checks pass, no status change."""
         mocker.patch("state._kernel_modules_check")
         mocker.patch("state._lustre_version_check")
-        mocker.patch("state._exporter_check")
         data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
         assert state._common_check(data) is None
 
@@ -208,17 +190,6 @@ class TestCommonStatus:
         with pytest.raises(LustreStateError) as e:
             state._common_check(data)
         assert e.value.status == expected_status
-
-    def test_exporter_not_running(self, mocker: MockerFixture) -> None:
-        """A stopped exporter is propagated."""
-        mocker.patch("state._kernel_modules_check")
-        mocker.patch("state._lustre_version_check")
-        mocker.patch("state.exporter.is_running", return_value=False)
-        data = LustrePeerAppData(mgs_unit_name="lustre/0", mgs_nids=["10.0.0.5@tcp"])
-
-        with pytest.raises(LustreStateError) as e:
-            state._common_check(data)
-        assert e.value.status == ops.BlockedStatus(CharmStatuses.EXPORTER_NOT_RUNNING)
 
 
 class TestMgsMdsStatus:
@@ -273,6 +244,11 @@ class TestOssStatus:
 
 class TestCheckLustre:
     """Tests for top-level check_lustre."""
+
+    @pytest.fixture(scope="function", autouse=True)
+    def mock_exporter_running(self, mocker: MockerFixture) -> MagicMock:
+        """Mock the lustrefs-exporter service as running."""
+        return mocker.patch("state.exporter.is_running", return_value=True)
 
     @pytest.fixture(scope="function")
     def mock_charm(self, mocker: MockerFixture) -> MagicMock:
@@ -362,3 +338,26 @@ class TestCheckLustre:
 
         result = state.check_lustre(mgs_mds_unit)
         assert result == ops.ActiveStatus(CharmStatuses.MGS_MDS_READY)
+
+    def test_exporter_not_running_stays_active(
+        self, mocker: MockerFixture, oss_unit: MagicMock, mock_exporter_running: MagicMock
+    ) -> None:
+        """A stopped exporter on a healthy unit is noted without blocking the unit."""
+        mocker.patch("state._oss_check", return_value=None)
+        mock_exporter_running.return_value = False
+
+        result = state.check_lustre(oss_unit)
+        assert result == ops.ActiveStatus(
+            CharmStatuses.exporter_not_running(CharmStatuses.OSS_READY)
+        )
+
+    def test_lustre_error_reported_over_stopped_exporter(
+        self, mocker: MockerFixture, mgs_mds_unit: MagicMock, mock_exporter_running: MagicMock
+    ) -> None:
+        """A Lustre health check failure is reported even if the exporter is also stopped."""
+        expected_status = ops.BlockedStatus("mount failed")
+        mocker.patch("state._mgs_mds_check", side_effect=LustreStateError(expected_status))
+        mock_exporter_running.return_value = False
+
+        result = state.check_lustre(mgs_mds_unit)
+        assert result == expected_status

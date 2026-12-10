@@ -9,22 +9,31 @@ import os
 import subprocess
 from pathlib import Path
 
+from charmlibs import apt
 from charmlibs.systemd import SystemdError, service_enable, service_running, service_start
-from constants import APT_GET_EXECUTABLE, LUSTREFS_EXPORTER_DEB, LUSTREFS_EXPORTER_SERVICE
+from constants import (
+    APT_GET_EXECUTABLE,
+    LUSTREFS_EXPORTER_DEB,
+    LUSTREFS_EXPORTER_PACKAGE,
+    LUSTREFS_EXPORTER_SERVICE,
+)
 from errors import LustreExporterError
 
 _logger = logging.getLogger(__name__)
 
 
-def install(charm_dir: Path) -> None:
-    """Install the exporter and ensure its service is enabled and running. Idempotent.
+def ensure_installed(charm_dir: Path) -> None:
+    """Install the exporter and enable and start its service, if not already installed.
 
     Args:
         charm_dir: The charm directory containing the bundled exporter deb.
 
     Raises:
-        LustreExporterError: If installing or starting the exporter fails.
+        LustreExporterError: If querying, installing or starting the exporter fails.
     """
+    if _is_installed():
+        return
+
     deb = charm_dir / LUSTREFS_EXPORTER_DEB
     _logger.info("installing lustrefs-exporter from %s", deb)
     try:
@@ -52,3 +61,17 @@ def install(charm_dir: Path) -> None:
 def is_running() -> bool:
     """Return True if the exporter service is active, False otherwise."""
     return service_running(LUSTREFS_EXPORTER_SERVICE)
+
+
+def _is_installed() -> bool:
+    """Return True if the exporter package is installed, False otherwise.
+
+    Raises:
+        LustreExporterError: If the installed packages cannot be queried.
+    """
+    try:
+        return apt.DebianPackage.from_installed_package(LUSTREFS_EXPORTER_PACKAGE).present
+    except apt.PackageNotFoundError:
+        return False
+    except (subprocess.CalledProcessError, OSError) as e:
+        raise LustreExporterError(f"failed to query {LUSTREFS_EXPORTER_PACKAGE}: {e}") from e

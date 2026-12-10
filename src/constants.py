@@ -31,6 +31,7 @@ LUSTRE_MODULE_VERSION_PATH = "/sys/module/lustre/version"
 
 # Path is relative to the charm directory. Staged by the `lustrefs-exporter` part.
 LUSTREFS_EXPORTER_DEB = Path("debs/prometheus-lustrefs-exporter.deb")
+LUSTREFS_EXPORTER_PACKAGE = "prometheus-lustrefs-exporter"
 LUSTREFS_EXPORTER_SERVICE = "prometheus-lustrefs-exporter.service"
 LUSTREFS_EXPORTER_PORT = 32221
 LUSTREFS_EXPORTER_METRICS_PATH = "/metrics"

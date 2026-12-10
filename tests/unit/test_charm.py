@@ -68,19 +68,17 @@ class TestCharmInstall:
     @pytest.fixture(scope="function", autouse=True)
     def mock_exporter_install(self, mocker: MockerFixture) -> MagicMock:
         """Mock lustrefs-exporter install."""
-        return mocker.patch("charm.exporter.install", autospec=True)
+        return mocker.patch("charm.exporter.ensure_installed", autospec=True)
 
     def test_success(
         self,
         ctx: testing.Context[charm.LustreCharm],
         mock_apt: MagicMock,
         mock_lnet_init: MagicMock,
-        mock_exporter_install: MagicMock,
     ) -> None:
         """Successful install."""
         out = ctx.run(ctx.on.install(), testing.State())
         assert out.unit_status == testing.MaintenanceStatus(charm._CharmStatus.PREPARING_SERVICES)
-        mock_exporter_install.assert_called_once()
 
     def test_exporter_install_error(
         self,
@@ -89,13 +87,13 @@ class TestCharmInstall:
         mock_lnet_init: MagicMock,
         mock_exporter_install: MagicMock,
     ) -> None:
-        """lustrefs-exporter install fails after Lustre and LNet are set up."""
+        """A failed lustrefs-exporter install does not block the unit."""
         mock_exporter_install.side_effect = LustreExporterError("install failed")
 
         out = ctx.run(ctx.on.install(), testing.State())
 
-        assert out.unit_status == testing.BlockedStatus(charm._CharmStatus.FAILED_EXPORTER_INSTALL)
-        mock_lnet_init.assert_called_once()
+        mock_exporter_install.assert_called_once()
+        assert out.unit_status == testing.MaintenanceStatus(charm._CharmStatus.PREPARING_SERVICES)
 
     def test_lnet_networks_config_forwarded(
         self,
@@ -227,6 +225,11 @@ class TestCharmStart:
         """Mock lustre_fs.is_lustre_installed to return True."""
         return mocker.patch("charm.lustre_fs.is_lustre_installed", return_value=True)
 
+    @pytest.fixture(scope="function", autouse=True)
+    def mock_exporter_ensure_installed(self, mocker: MockerFixture) -> MagicMock:
+        """Mock lustrefs-exporter install-if-missing."""
+        return mocker.patch("charm.exporter.ensure_installed", autospec=True)
+
     @pytest.fixture(scope="function")
     def mock_storage_devices(self, mocker: MockerFixture) -> dict[str, list[MagicMock]]:
         """Mock ops.model.Model.storages; per-test storage can be attached by updating the dict."""
@@ -270,6 +273,23 @@ class TestCharmStart:
         ctx.run(ctx.on.start(), testing.State(leader=True))
 
         mock_mgs_mds_setup.assert_called_once_with(LUSTRE_FSNAME, MGT_MDT_DEVICES)
+
+    def test_exporter_install_retried(
+        self,
+        ctx: testing.Context[charm.LustreCharm],
+        mock_is_lustre_installed: MagicMock,
+        mock_exporter_ensure_installed: MagicMock,
+    ) -> None:
+        """Start retries the exporter install and carries on if it fails again."""
+        mock_is_lustre_installed.return_value = False
+        mock_exporter_ensure_installed.side_effect = LustreExporterError("install failed")
+
+        out = ctx.run(ctx.on.start(), testing.State())
+
+        mock_exporter_ensure_installed.assert_called_once()
+        assert out.unit_status == testing.MaintenanceStatus(
+            charm._CharmStatus.WAITING_FOR_PACKAGES
+        )
 
     def test_start_before_install(
         self,

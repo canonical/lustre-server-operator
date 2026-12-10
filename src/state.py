@@ -37,8 +37,8 @@ class CharmStatuses(StrEnum):
     OSS_READY = "OSS ready"
     UNKNOWN_MODULE_VERSION = "Failed to determine Lustre kernel module version"
     UNKNOWN_UTILS_VERSION = "Failed to determine Lustre utilities version"
-    EXPORTER_NOT_RUNNING = "lustrefs-exporter service is not running"
 
+    _EXPORTER_NOT_RUNNING_TEMPLATE = "{status} (lustrefs-exporter not running)"
     _MODULES_MISSING_TEMPLATE = "Kernel module(s) not loaded: {modules}"
     _MODULES_PATH_FAILURE_TEMPLATE = "Failed to access path: {modules_path}"
     _MOUNTPOINT_MISSING_TEMPLATE = "{mountpoint} does not exist"
@@ -47,6 +47,11 @@ class CharmStatuses(StrEnum):
     _VERSION_MISMATCH_TEMPLATE = (
         "Lustre version mismatch: kernel module {module_version}, utilities {utils_version}"
     )
+
+    @classmethod
+    def exporter_not_running(cls, status: str) -> str:
+        """Format a healthy status message noting that the exporter is not running."""
+        return cls._EXPORTER_NOT_RUNNING_TEMPLATE.format(status=status)
 
     @classmethod
     def modules_missing(cls, modules: list[str]) -> str:
@@ -122,6 +127,11 @@ def check_lustre(charm: "LustreCharm") -> ops.StatusBase:
     if existing_error_status:
         _logger.info("all health checks pass. clearing error status: %s", existing_error_status)
 
+    if not exporter.is_running():
+        _logger.warning("lustrefs-exporter service is not running")
+        # Metrics are not essential. Mark unit as degraded rather than blocked.
+        return ops.ActiveStatus(CharmStatuses.exporter_not_running(active_status.message))
+
     return active_status
 
 
@@ -134,7 +144,6 @@ def _common_check(peer_app_data: "LustrePeerAppData") -> None:
     _peer_relation_app_data_check(peer_app_data)
     _kernel_modules_check()
     _lustre_version_check()
-    _exporter_check()
 
 
 def _peer_relation_app_data_check(data: "LustrePeerAppData") -> None:
@@ -214,16 +223,6 @@ def _lustre_version_check(module_version_path: str = LUSTRE_MODULE_VERSION_PATH)
     if module_version != utils_version:
         status = ops.BlockedStatus(CharmStatuses.version_mismatch(module_version, utils_version))
         raise LustreStateError(status)
-
-
-def _exporter_check() -> None:
-    """Check the lustrefs-exporter service is running.
-
-    Raises:
-        LustreStateError: If the exporter service is not running.
-    """
-    if not exporter.is_running():
-        raise LustreStateError(ops.BlockedStatus(CharmStatuses.EXPORTER_NOT_RUNNING))
 
 
 def _mountpoint_check(mountpoint: Path) -> None:

@@ -40,7 +40,7 @@ def install(charm_dir: Path) -> None:
             f"failed to install lustrefs-exporter from {deb}: {e.stderr.strip()}"
         ) from e
     except OSError as e:
-        raise LustreExporterError(f"failed to install lustrefs-exporter from {deb}") from e
+        raise LustreExporterError(f"failed to install lustrefs-exporter from {deb}: {e}") from e
 
     try:
         service_enable(LUSTREFS_EXPORTER_SERVICE)

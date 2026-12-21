@@ -10,6 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import exporter
 import ops
 from constants import (
     LUSTRE_MGS_MDT_MOUNTPOINT,
@@ -37,6 +38,7 @@ class CharmStatuses(StrEnum):
     UNKNOWN_MODULE_VERSION = "Failed to determine Lustre kernel module version"
     UNKNOWN_UTILS_VERSION = "Failed to determine Lustre utilities version"
 
+    _EXPORTER_NOT_RUNNING_TEMPLATE = "{status} (lustrefs-exporter not running)"
     _MODULES_MISSING_TEMPLATE = "Kernel module(s) not loaded: {modules}"
     _MODULES_PATH_FAILURE_TEMPLATE = "Failed to access path: {modules_path}"
     _MOUNTPOINT_MISSING_TEMPLATE = "{mountpoint} does not exist"
@@ -45,6 +47,11 @@ class CharmStatuses(StrEnum):
     _VERSION_MISMATCH_TEMPLATE = (
         "Lustre version mismatch: kernel module {module_version}, utilities {utils_version}"
     )
+
+    @classmethod
+    def exporter_not_running(cls, status: str) -> str:
+        """Format a healthy status message noting that the exporter is not running."""
+        return cls._EXPORTER_NOT_RUNNING_TEMPLATE.format(status=status)
 
     @classmethod
     def modules_missing(cls, modules: list[str]) -> str:
@@ -119,6 +126,11 @@ def check_lustre(charm: "LustreCharm") -> ops.StatusBase:
 
     if existing_error_status:
         _logger.info("all health checks pass. clearing error status: %s", existing_error_status)
+
+    if not exporter.is_running():
+        _logger.warning("lustrefs-exporter service is not running")
+        # Metrics are not essential. Mark unit as degraded rather than blocked.
+        return ops.ActiveStatus(CharmStatuses.exporter_not_running(active_status.message))
 
     return active_status
 
